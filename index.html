@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Bombeo con Arduino MEGA 2560</title>
+
+  <!-- Mermaid -->
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "default",
+      flowchart: {
+        curve: "basis",
+        padding: 20,
+        nodeSpacing: 50,
+        rankSpacing: 80
+      }
+    });
+  </script>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      min-height: 100vh;
+      padding: 20px;
+      color: #333;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .header {
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 15px;
+      padding: 25px;
+      margin-bottom: 15px;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+      position: relative;
+    }
+
+    .toggle-btn {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: #4A69BD;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 25px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+
+    .toggle-btn:hover {
+      background: #2C3E50;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 12px rgba(0,0,0,0.25);
+    }
+
+    .toggle-btn:active {
+      transform: translateY(0);
+    }
+
+    .container {
+      max-width: 1600px;
+      margin: auto;
+      background: rgba(255, 255, 255, 0.98);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+      height: 80vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* =========================
+       CARDS SUPERIORES
+       ========================= */
+    .info-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 15px;
+      transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      overflow: hidden;
+      max-height: 200px;
+      opacity: 1;
+    }
+
+    .info-cards.hidden {
+      max-height: 0;
+      opacity: 0;
+      margin-bottom: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 15px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      font-size: 0.9rem;
+      transition: all 0.3s ease;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .info-cards.hidden .card {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+
+    .card h3 {
+      font-size: 1rem;
+      margin-bottom: 6px;
+      color: #2c3e50;
+    }
+
+    /* =========================
+       LEYENDA / SIMBOLOGÍA
+       ========================= */
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 15px;
+      transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      overflow: hidden;
+      max-height: 100px;
+      opacity: 1;
+    }
+
+    .legend.hidden {
+      max-height: 0;
+      opacity: 0;
+      margin-bottom: 0;
+      pointer-events: none;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: white;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      transition: all 0.3s ease;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .legend.hidden .legend-item {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+
+    .legend-color {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,0,0,0.15);
+    }
+
+    .diagram-area {
+      flex: 1;
+      background: white;
+      border-radius: 15px;
+      overflow: hidden;
+      position: relative;
+      transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      height: calc(100% - 120px);
+    }
+
+    .diagram-area.expanded {
+      height: 100%;
+    }
+
+    #zoom-container {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: grab;
+      position: relative;
+    }
+
+    #zoom-container:active {
+      cursor: grabbing;
+    }
+
+    #diagram {
+      transform-origin: 0 0;
+      transition: transform 0.1s linear;
+    }
+
+    .footer {
+      margin-top: 10px;
+      text-align: center;
+      color: white;
+      font-size: 0.85rem;
+    }
+
+    /* =========================
+       BOTÓN FLOTANTE
+       ========================= */
+    .floating-toggle {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      background: #2ECC71;
+      color: white;
+      border: none;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 24px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+      z-index: 1000;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .floating-toggle:hover {
+      background: #1E8449;
+      transform: scale(1.1);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+    }
+
+    .floating-toggle:active {
+      transform: scale(0.95);
+    }
+
+    /* =========================
+       INDICADOR VISUAL
+       ========================= */
+    .visibility-indicator {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      z-index: 1000;
+      transition: all 0.3s ease;
+      opacity: 0.9;
+    }
+
+    .visibility-indicator.hidden {
+      opacity: 0.5;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .status-dot.visible {
+      background: #2ECC71;
+      box-shadow: 0 0 8px #2ECC71;
+    }
+
+    .status-dot.hidden {
+      background: #E74C3C;
+      box-shadow: 0 0 8px #E74C3C;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Indicador visual de estado -->
+  <div class="visibility-indicator" id="visibilityIndicator">
+    <span class="status-dot visible" id="statusDot"></span>
+    <span id="statusText">Información visible</span>
+  </div>
+
+  <!-- Botón flotante alternativo -->
+  <button class="floating-toggle" id="floatingToggle" title="Mostrar/ocultar información">
+    <span id="floatingIcon">👁️</span>
+  </button>
+
+  <div class="header">
+    <h1>Sistema de Bombeo Automático</h1>
+    <p>Control Inteligente con Arduino MEGA 2560</p>
+    <p style="font-style: italic; color: #555;">Diagrama de Flujo del Sistema</p>
+    
+    <button class="toggle-btn" id="toggleBtn">
+      <span id="btnText">Ocultar Información</span>
+      <span id="btnIcon">▼</span>
+    </button>
+  </div>
+
+  <div class="container">
+
+    <!-- ===== INFO GENERAL ===== -->
+    <div class="info-cards" id="infoCards">
+      <div class="card">
+        <h3>Descripción</h3>
+        Sistema automático de bombeo de agua con dos bombas, controlado por Arduino MEGA, capaz de operar en modo automático, manual o apagado.
+      </div>
+
+      <div class="card">
+        <h3>Funciones Clave</h3>
+        Alternancia automática de bombas, control por presión y nivel, temporizador de seguridad y visualización por OLED.
+      </div>
+
+      <div class="card">
+        <h3>Detección de Fallas</h3>
+        Nivel bajo, tiempo excedido de bombeo y errores de configuración en selectores.
+      </div>
+
+      <div class="card">
+        <h3>Hardware Principal</h3>
+        Arduino MEGA, display OLED SSD1306, relevadores, selectores DIP, LEDs y botón de reset.
+      </div>
+    </div>
+
+    <!-- ===== SIMBOLOGÍA ===== -->
+    <div class="legend" id="legend">
+      <div class="legend-item">
+        <div class="legend-color" style="background:#2E8BFF;"></div>
+        Inicio / Setup
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background:#4A69BD;"></div>
+        Ciclo Principal
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background:#AED6F1;"></div>
+        Decisiones
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background:#2ECC71;"></div>
+        Operación Normal
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background:#A9DFBF;"></div>
+        Recuperación / Reset
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background:#85C1E9;"></div>
+        Fallas
+      </div>
+    </div>
+
+    <!-- ===== DIAGRAMA ===== -->
+    <div class="diagram-area" id="diagramArea">
+      <div id="zoom-container">
+        <div class="mermaid" id="diagram">
+          
+          flowchart TD
+          Start([INICIO DEL SISTEMA]) --> Init[/"SETUP()
+          - Inicializar pines
+          - Inicializar Display OLED
+          - Leer EEPROM (bomba principal)
+          - Apagar bombas y LEDs"/]
+
+          Init --> LoopStart[/"LOOP()
+          Ciclo principal del sistema"/]
+
+          LoopStart --> ReadSelectors[/"leerSelectores()
+          - DIP B1 AUTO / MAN
+          - DIP B2 AUTO / MAN
+          - Detectar error de selector"/]
+
+          ReadSelectors --> ReadSensors[/"leerSensores()
+          - Nivel bajo
+          - Presión no normal
+          - Presión muy baja"/]
+
+          ReadSensors --> CheckSelector{{"¿Error de selector?
+          (AUTO y MAN activos)"}}
+
+          CheckSelector -->|SÍ| FaultSelector[/"FALLA SELECTOR
+          - Bombas OFF
+          - Display: ERROR SELECTOR
+          - Espera RESET"/]
+
+          FaultSelector --> WaitResetSel{{"¿RESET presionado?"}}
+          WaitResetSel -->|NO| FaultSelector
+          WaitResetSel -->|SÍ| RestoreSel[/"Restaurar estado anterior
+          - Bombas OFF
+          - Timer OFF"/]
+          RestoreSel --> LoopStart
+
+          CheckSelector -->|NO| CheckLevel{{"¿Nivel bajo detectado?"}}
+
+          CheckLevel -->|SÍ| FaultLevel[/"FALLA NIVEL
+          - Bombas OFF
+          - Display: NIVEL BAJO
+          - Espera RESET"/]
+
+          FaultLevel --> WaitResetLvl{{"¿RESET presionado?"}}
+          WaitResetLvl -->|NO| FaultLevel
+          WaitResetLvl -->|SÍ| RestoreLvl[/"Restaurar estado anterior
+          - Bombas OFF
+          - Timer OFF"/]
+          RestoreLvl --> LoopStart
+
+          CheckLevel -->|NO| CheckOff{{"¿B1 y B2 APAGADAS?"}}
+
+          CheckOff -->|SÍ| StateOff[/"ESTADO FUERA
+          - Bombas OFF
+          - Display: SISTEMA OFF"/]
+          StateOff --> LoopStart
+
+          CheckOff -->|NO| CheckAuto{{"¿Alguna bomba en AUTOMÁTICO?"}}
+
+          CheckAuto -->|NO| Pause[/"ESTADO PAUSA
+          - Solo bombas MANUAL
+          - Display: MODO PAUSA"/]
+
+          Pause --> ManualControl[/"Control manual
+          - B1 ON si MANUAL
+          - B2 ON si MANUAL"/]
+          ManualControl --> LoopStart
+
+          CheckAuto -->|SÍ| Play[/"ESTADO PLAY
+          - Modo automático"/]
+
+          Play --> CheckPressure{{"¿Presión NO normal?"}}
+
+          CheckPressure -->|NO| StopPumps[/"Presión normal
+          - Apagar bombas
+          - Reset timer
+          - Alternar bomba principal"/]
+          StopPumps --> LoopStart
+
+          CheckPressure -->|SÍ| StartTimer[/"Iniciar / continuar timer
+          Máx 15 segundos"/]
+
+          StartTimer --> CheckTimeout{{"¿Timer > 15s?"}}
+
+          CheckTimeout -->|SÍ| FaultTime[/"FALLA TIEMPO
+          - Bombas OFF
+          - Display: TIMEOUT
+          - Espera RESET"/]
+
+          FaultTime --> WaitResetTime{{"¿RESET presionado?"}}
+          WaitResetTime -->|NO| FaultTime
+          WaitResetTime -->|SÍ| RestoreTime[/"Restaurar estado anterior
+          - Bombas OFF
+          - Timer OFF"/]
+          RestoreTime --> LoopStart
+
+          CheckTimeout -->|NO| SelectMain[/"Seleccionar bomba principal
+          (EEPROM + disponibilidad)"/]
+
+          SelectMain --> ActivateMain[/"Encender bomba principal"/]
+
+          ActivateMain --> CheckVeryLow{{"¿Presión muy baja?"}}
+
+          CheckVeryLow -->|SÍ| ActivateAux[/"Encender bomba auxiliar
+          (si está en AUTO)
+          Ambas bombas ON"/]
+
+          ActivateAux --> DisplayBoth[/"Display:
+          BOMBEANDO - AMBAS"/]
+          DisplayBoth --> LoopStart
+
+          CheckVeryLow -->|NO| DisplayMain[/"Display:
+          BOMBEANDO - PRINCIPAL"/]
+          DisplayMain --> LoopStart
+
+
+          %% ================== ESTILOS ==================
+          style Start fill:#2E8BFF,stroke:#1F4FD8,stroke-width:3px,color:#ffffff
+          style Init fill:#5DADE2,stroke:#2E86C1,stroke-width:2px,color:#ffffff
+          style LoopStart fill:#4A69BD,stroke:#2C3E50,stroke-width:2px,color:#ffffff
+
+          style ReadSelectors fill:#D6EAF8,stroke:#2E86C1,stroke-width:2px
+          style ReadSensors fill:#D6EAF8,stroke:#2E86C1,stroke-width:2px
+
+          style CheckSelector fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckLevel fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckOff fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckAuto fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckPressure fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckTimeout fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+          style CheckVeryLow fill:#AED6F1,stroke:#2874A6,stroke-width:2px
+
+          style Play fill:#2ECC71,stroke:#1E8449,stroke-width:2px,color:#ffffff
+          style Pause fill:#A9DFBF,stroke:#1E8449,stroke-width:2px
+
+          style StateOff fill:#EBF5FB,stroke:#5DADE2,stroke-width:2px
+
+          style StartTimer fill:#85C1E9,stroke:#2874A6,stroke-width:2px
+          style SelectMain fill:#85C1E9,stroke:#2874A6,stroke-width:2px
+          style ActivateMain fill:#58D68D,stroke:#1E8449,stroke-width:2px
+          style ActivateAux fill:#28B463,stroke:#1E8449,stroke-width:2px,color:#ffffff
+
+          style StopPumps fill:#A3E4D7,stroke:#148F77,stroke-width:2px
+          style ManualControl fill:#A3E4D7,stroke:#148F77,stroke-width:2px
+
+          style DisplayMain fill:#D4EFDF,stroke:#1E8449,stroke-width:2px
+          style DisplayBoth fill:#D4EFDF,stroke:#1E8449,stroke-width:2px
+
+          style FaultSelector fill:#85C1E9,stroke:#1F618D,stroke-width:3px,color:#ffffff
+          style FaultLevel fill:#85C1E9,stroke:#1F618D,stroke-width:3px,color:#ffffff
+          style FaultTime fill:#85C1E9,stroke:#1F618D,stroke-width:3px,color:#ffffff
+
+          style WaitResetSel fill:#D6EAF8,stroke:#2E86C1,stroke-width:2px
+          style WaitResetLvl fill:#D6EAF8,stroke:#2E86C1,stroke-width:2px
+          style WaitResetTime fill:#D6EAF8,stroke:#2E86C1,stroke-width:2px
+
+          style RestoreSel fill:#A9DFBF,stroke:#1E8449,stroke-width:2px
+          style RestoreLvl fill:#A9DFBF,stroke:#1E8449,stroke-width:2px
+          style RestoreTime fill:#A9DFBF,stroke:#1E8449,stroke-width:2px
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Sistema de Bombeo Automático · Jade Ameyalli Aguilar Jiménez · 2025
+  </div>
+
+  <!-- ===== ZOOM Y PAN ===== -->
+  <script>
+    const container = document.getElementById("zoom-container");
+    const diagram = document.getElementById("diagram");
+
+    let scale = 1;
+    let posX = 0;
+    let posY = 0;
+    let isDragging = false;
+    let startX, startY;
+
+    container.addEventListener("wheel", (e) => {
+      if (!container.matches(":hover")) return;
+      e.preventDefault();
+      scale += e.deltaY > 0 ? -0.1 : 0.1;
+      scale = Math.min(Math.max(0.5, scale), 3);
+      diagram.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`;
+    }, { passive: false });
+
+    container.addEventListener("mousedown", (e) => {
+      isDragging = true;
+      startX = e.clientX - posX;
+      startY = e.clientY - posY;
+    });
+
+    window.addEventListener("mouseup", () => isDragging = false);
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDragging) return;
+      posX = e.clientX - startX;
+      posY = e.clientY - startY;
+      diagram.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`;
+    });
+
+    // ===== TOGGLE DE VISIBILIDAD =====
+    const toggleBtn = document.getElementById('toggleBtn');
+    const floatingToggle = document.getElementById('floatingToggle');
+    const infoCards = document.getElementById('infoCards');
+    const legend = document.getElementById('legend');
+    const diagramArea = document.getElementById('diagramArea');
+    const btnText = document.getElementById('btnText');
+    const btnIcon = document.getElementById('btnIcon');
+    const floatingIcon = document.getElementById('floatingIcon');
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+    const visibilityIndicator = document.getElementById('visibilityIndicator');
+
+    let isHidden = false;
+
+    function toggleVisibility() {
+      isHidden = !isHidden;
+      
+      // Alternar clases
+      infoCards.classList.toggle('hidden', isHidden);
+      legend.classList.toggle('hidden', isHidden);
+      diagramArea.classList.toggle('expanded', isHidden);
+      visibilityIndicator.classList.toggle('hidden', isHidden);
+      
+      // Actualizar botón principal
+      btnText.textContent = isHidden ? 'Mostrar Información' : 'Ocultar Información';
+      btnIcon.textContent = isHidden ? '▲' : '▼';
+      
+      // Actualizar botón flotante
+      floatingIcon.textContent = isHidden ? '👁️‍🗨️' : '👁️';
+      
+      // Actualizar indicador visual
+      statusText.textContent = isHidden ? 'Información oculta' : 'Información visible';
+      statusDot.className = `status-dot ${isHidden ? 'hidden' : 'visible'}`;
+    }
+
+    // Configurar eventos
+    toggleBtn.addEventListener('click', toggleVisibility);
+    floatingToggle.addEventListener('click', toggleVisibility);
+
+    // Tecla 'H' para alternar visibilidad (Hotkey)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'h' || e.key === 'H') {
+        toggleVisibility();
+      }
+    });
+
+    // Ajustar tamaño del diagrama al cargar
+    window.addEventListener('load', () => {
+      // Asegurarse de que el diagrama sea visible
+      setTimeout(() => {
+        const svgElement = document.querySelector('#diagram svg');
+        if (svgElement) {
+          svgElement.style.width = '100%';
+          svgElement.style.height = '100%';
+        }
+      }, 100);
+    });
+  </script>
+
+</body>
+</html>
